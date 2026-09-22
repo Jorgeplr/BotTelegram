@@ -1,0 +1,26 @@
+<h1>Recordatorios</h1>
+
+<p><%= link_to "Nuevo recordatorio", new_admin_reminder_path, class: "btn" %></p>
+
+<% if @reminders.any? %>
+  <table>
+    <tr><th>ID</th><th>Usuario</th><th>Tipo</th><th>Hora</th><th>Días</th><th>Próximo (UTC)</th><th>Activo</th><th></th></tr>
+    <% @reminders.each do |reminder| %>
+      <tr>
+        <td>#<%= reminder.id %></td>
+        <td><%= link_to reminder.bot_user.display_name, admin_bot_user_path(reminder.bot_user) %></td>
+        <td><%= reminder.weather? ? "clima" : "texto" %></td>
+        <td><%= reminder.time_of_day %></td>
+        <td><%= reminder.human_days %></td>
+        <td class="muted"><%= reminder.next_run_at&.strftime("%d/%m %H:%M") || "—" %></td>
+        <td><%= reminder.active? ? "sí" : "no" %></td>
+        <td>
+          <%= link_to "Editar", edit_admin_reminder_path(reminder) %>
+          <%= button_to "Borrar", admin_reminder_path(reminder), method: :delete, class: "btn ghost", form: { style: "display:inline" } %>
+        </td>
+      </tr>
+    <% end %>
+  </table>
+<% else %>
+  <div class="empty">Sin recordatorios.</div>
+<% end %>

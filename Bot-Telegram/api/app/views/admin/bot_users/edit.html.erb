@@ -1,0 +1,21 @@
+<h1>Editar <%= @bot_user.display_name %></h1>
+
+<%= form_with model: [:admin, @bot_user], class: "stack" do |f| %>
+  <% if @bot_user.errors.any? %>
+    <div class="errors"><%= @bot_user.errors.full_messages.to_sentence %></div>
+  <% end %>
+
+  <div><%= f.label :city, "Ciudad" %><%= f.text_field :city %></div>
+  <div><%= f.label :latitude, "Latitud" %><%= f.text_field :latitude %></div>
+  <div><%= f.label :longitude, "Longitud" %><%= f.text_field :longitude %></div>
+  <div>
+    <%= f.label :timezone, "Zona horaria" %>
+    <%= f.select :timezone, ActiveSupport::TimeZone.all.map { |zone| zone.tzinfo.name }.uniq.sort %>
+  </div>
+  <div><label><%= f.check_box :active %> Activo</label></div>
+
+  <div>
+    <%= f.submit "Guardar" %>
+    <%= link_to "Cancelar", admin_bot_user_path(@bot_user), class: "btn ghost" %>
+  </div>
+<% end %>

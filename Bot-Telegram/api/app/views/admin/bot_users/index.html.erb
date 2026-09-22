@@ -1,0 +1,20 @@
+<h1>Usuarios</h1>
+
+<% if @bot_users.any? %>
+  <table>
+    <tr><th>Telegram ID</th><th>Nombre</th><th>Ciudad</th><th>Zona</th><th>Activo</th><th>Visto</th><th></th></tr>
+    <% @bot_users.each do |bot_user| %>
+      <tr>
+        <td><%= bot_user.telegram_id %></td>
+        <td><%= link_to bot_user.display_name, admin_bot_user_path(bot_user) %></td>
+        <td><%= bot_user.city.presence || "—" %></td>
+        <td class="muted"><%= bot_user.timezone %></td>
+        <td><%= bot_user.active? ? "sí" : "no" %></td>
+        <td class="muted"><%= bot_user.last_seen_at&.strftime("%d/%m %H:%M") || "—" %></td>
+        <td><%= link_to "Editar", edit_admin_bot_user_path(bot_user) %></td>
+      </tr>
+    <% end %>
+  </table>
+<% else %>
+  <div class="empty">Nadie ha escrito al bot todavía.</div>
+<% end %>

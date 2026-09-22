@@ -1,0 +1,46 @@
+<h1><%= @bot_user.display_name %></h1>
+
+<div class="cards">
+  <div class="card"><div class="label">Telegram ID</div><div><%= @bot_user.telegram_id %></div></div>
+  <div class="card"><div class="label">Ciudad</div><div><%= @bot_user.city.presence || "—" %></div></div>
+  <div class="card"><div class="label">Zona horaria</div><div><%= @bot_user.timezone %></div></div>
+  <div class="card"><div class="label">Hora local</div><div><%= Time.current.in_time_zone(@bot_user.time_zone).strftime("%H:%M") %></div></div>
+</div>
+
+<p style="margin-top:18px"><%= link_to "Editar", edit_admin_bot_user_path(@bot_user), class: "btn" %></p>
+
+<h2>Recordatorios</h2>
+<% if @reminders.any? %>
+  <table>
+    <tr><th>ID</th><th>Tipo</th><th>Hora</th><th>Días</th><th>Contenido</th><th>Activo</th></tr>
+    <% @reminders.each do |reminder| %>
+      <tr>
+        <td>#<%= reminder.id %></td>
+        <td><%= reminder.weather? ? "clima" : "texto" %></td>
+        <td><%= reminder.time_of_day %></td>
+        <td><%= reminder.human_days %></td>
+        <td><%= truncate(reminder.message.presence || reminder.title.to_s, length: 50) %></td>
+        <td><%= reminder.active? ? "sí" : "no" %></td>
+      </tr>
+    <% end %>
+  </table>
+<% else %>
+  <div class="empty">Sin recordatorios.</div>
+<% end %>
+
+<h2>Últimas entregas</h2>
+<% if @deliveries.any? %>
+  <table>
+    <tr><th>Estado</th><th>Mensaje</th><th>Programada</th><th>Enviada</th></tr>
+    <% @deliveries.each do |delivery| %>
+      <tr>
+        <td><span class="tag <%= delivery.status %>"><%= delivery.status %></span></td>
+        <td><%= truncate(delivery.body, length: 60) %></td>
+        <td><%= delivery.scheduled_for.strftime("%d/%m %H:%M") %></td>
+        <td><%= delivery.sent_at&.strftime("%d/%m %H:%M") || "—" %></td>
+      </tr>
+    <% end %>
+  </table>
+<% else %>
+  <div class="empty">Sin entregas.</div>
+<% end %>

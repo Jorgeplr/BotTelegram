@@ -1,0 +1,43 @@
+<h1>Panel</h1>
+
+<div class="cards">
+  <div class="card"><div class="value"><%= @bot_users_count %></div><div class="label">Usuarios</div></div>
+  <div class="card"><div class="value"><%= @active_reminders_count %></div><div class="label">Recordatorios activos</div></div>
+  <div class="card"><div class="value"><%= @pending_count %></div><div class="label">Entregas pendientes</div></div>
+  <div class="card"><div class="value"><%= @failed_today %></div><div class="label">Fallos (24 h)</div></div>
+</div>
+
+<h2>Próximos envíos</h2>
+<% if @next_runs.any? %>
+  <table>
+    <tr><th>ID</th><th>Usuario</th><th>Hora</th><th>Días</th><th>Próximo (UTC)</th></tr>
+    <% @next_runs.each do |reminder| %>
+      <tr>
+        <td>#<%= reminder.id %></td>
+        <td><%= link_to reminder.bot_user.display_name, admin_bot_user_path(reminder.bot_user) %></td>
+        <td><%= reminder.time_of_day %></td>
+        <td><%= reminder.human_days %></td>
+        <td><%= reminder.next_run_at.strftime("%d/%m %H:%M") %></td>
+      </tr>
+    <% end %>
+  </table>
+<% else %>
+  <div class="empty">Sin recordatorios programados.</div>
+<% end %>
+
+<h2>Entregas recientes</h2>
+<% if @recent_deliveries.any? %>
+  <table>
+    <tr><th>Estado</th><th>Usuario</th><th>Mensaje</th><th>Programada</th></tr>
+    <% @recent_deliveries.each do |delivery| %>
+      <tr>
+        <td><span class="tag <%= delivery.status %>"><%= delivery.status %></span></td>
+        <td><%= delivery.bot_user.display_name %></td>
+        <td><%= truncate(delivery.body, length: 60) %></td>
+        <td><%= delivery.scheduled_for.strftime("%d/%m %H:%M") %></td>
+      </tr>
+    <% end %>
+  </table>
+<% else %>
+  <div class="empty">Todavía no se ha enviado nada.</div>
+<% end %>
