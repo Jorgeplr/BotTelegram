@@ -14,7 +14,7 @@ class DispatchService
 
   def collect
     materialize_due_reminders
-    Delivery.pending.includes(:bot_user, :reminder).order(:scheduled_for)
+    Delivery.ready(@now).includes(:bot_user, :reminder).order(:scheduled_for)
   end
 
   private
@@ -68,6 +68,6 @@ class DispatchService
       timezone: user.timezone
     )
 
-    "☀️ *Tu reporte de hoy*\n\n#{WeatherReport.current(city: user.city, payload: payload)}"
+    BotMessages.daily_weather_report(WeatherReport.current(city: user.city, payload: payload))
   end
 end

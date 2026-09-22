@@ -32,7 +32,7 @@ module Api
           delivery_id: delivery.id,
           chat_id: delivery.bot_user.chat_id,
           text: delivery.body,
-          parse_mode: "Markdown",
+          parse_mode: "MarkdownV2",
           scheduled_for: delivery.scheduled_for.iso8601
         }
       end

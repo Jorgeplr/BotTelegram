@@ -162,19 +162,8 @@ El webhook de Telegram exige HTTPS público, así que en local hace falta un tú
 
 ---
 
-## 8. Mejoras opcionales
+## 8. Funcionalidades nuevas
 
-Nada de esto hace falta para que funcione. Están ordenadas por relación
-esfuerzo/beneficio.
-
-- [ ] Botones inline en lugar de comandos de texto para elegir días
-      (`reply_markup` ya viaja en la respuesta de la API)
-- [ ] Reintento con espera creciente para entregas en estado `failed`
-      (hoy quedan registradas pero no se reintentan solas)
-- [ ] Pausar y reanudar un recordatorio desde el bot (`/pausar <id>`); el campo
-      `active` ya existe en el modelo
-- [ ] Recordatorios de una sola vez (`/recordarme en 2 horas ...`)
-- [ ] Alerta si llueve: avisar solo cuando la probabilidad supere un umbral
-- [ ] GitHub Actions que corra la suite en cada push
-- [ ] Exportar los workflows de n8n al repo cada vez que se editen, para que el
-      repo siga siendo la fuente de verdad
+Qué agregarle al bot una vez que esté andando: el backlog completo, con
+esfuerzo estimado y los archivos que toca cada cosa, está en
+[ROADMAP-FUNCIONALIDADES.md](ROADMAP-FUNCIONALIDADES.md).

@@ -24,6 +24,9 @@ class CommandParser
     "zonahoraria" => "zona",
     "cancel" => "cancelar",
     "clima_diario" => "climadiario",
+    "pause" => "pausar",
+    "resume" => "reanudar",
+    "activar" => "reanudar",
     "climadiario" => "climadiario"
   }.freeze
 

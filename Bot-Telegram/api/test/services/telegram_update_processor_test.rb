@@ -106,7 +106,7 @@ class TelegramUpdateProcessorTest < ActiveSupport::TestCase
     assert_equal [1, 2, 3, 4, 5], reminder.days_of_week
     assert_equal "America/Guayaquil", reminder.timezone
     assert_not_nil reminder.next_run_at
-    assert_includes reply.text, "##{reminder.id}"
+    assert_includes reply.text, "\\##{reminder.id}"
   end
 
   test "shows usage when the reminder command is malformed" do
@@ -182,5 +182,68 @@ class TelegramUpdateProcessorTest < ActiveSupport::TestCase
 
   test "answers unknown commands" do
     assert_includes process("/bailar").text, "/ayuda"
+  end
+
+  test "pauses a reminder by command" do
+    process("/start")
+    process("Guayaquil")
+    process("/recordar 07:00 diario Tomar agua")
+    reminder = Reminder.last
+
+    reply = process("/pausar #{reminder.id}")
+
+    assert_not reminder.reload.active?
+    assert_nil reminder.next_run_at
+    assert_includes reply.text, "pausado"
+  end
+
+  test "resuming recomputes the next run" do
+    process("/start")
+    process("Guayaquil")
+    process("/recordar 07:00 diario Tomar agua")
+    reminder = Reminder.last
+    process("/pausar #{reminder.id}")
+
+    process("/reanudar #{reminder.id}")
+
+    assert reminder.reload.active?
+    assert reminder.next_run_at > Time.current
+  end
+
+  test "says when a reminder was already paused or active" do
+    process("/start")
+    process("Guayaquil")
+    process("/recordar 07:00 diario Tomar agua")
+    reminder = Reminder.last
+
+    assert_includes process("/reanudar #{reminder.id}").text, "ya estaba activo"
+    process("/pausar #{reminder.id}")
+    assert_includes process("/pausar #{reminder.id}").text, "ya estaba pausado"
+  end
+
+  test "a paused reminder shows as such in the listing" do
+    process("/start")
+    process("Guayaquil")
+    process("/recordar 07:00 diario Tomar agua")
+    process("/pausar #{Reminder.last.id}")
+
+    assert_includes process("/recordatorios").text, "pausado"
+  end
+
+  test "refuses to pause someone else's reminder" do
+    process("/start")
+    process("Guayaquil")
+    process("/recordar 07:00 diario Tomar agua")
+    reminder = Reminder.last
+
+    process("/pausar #{reminder.id}", telegram_id: 9999)
+
+    assert reminder.reload.active?
+  end
+
+  test "asks for an id when pausing without one" do
+    process("/start")
+
+    assert_includes process("/pausar").text, "/recordatorios"
   end
 end

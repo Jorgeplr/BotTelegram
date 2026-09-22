@@ -46,6 +46,15 @@ class Reminder < ApplicationRecord
     days_of_week.sort.map { |d| DayTokenParser::LABELS.fetch(d) }.join(", ")
   end
 
+  # Consecutive most-recent deliveries the user ticked off. Bounded so a long
+  # running reminder does not load its whole history.
+  def current_streak
+    deliveries.order(scheduled_for: :desc)
+      .limit(Delivery::STREAK_WINDOW)
+      .take_while { |delivery| delivery.acknowledged_at.present? }
+      .size
+  end
+
   def summary
     "##{id} · #{time_of_day} · #{human_days} · #{weather? ? 'clima' : title.presence || message.to_s.truncate(40)}"
   end

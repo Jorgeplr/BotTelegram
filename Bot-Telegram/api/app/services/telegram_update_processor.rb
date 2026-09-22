@@ -1,12 +1,15 @@
 # Turns a raw Telegram update into the reply n8n should send back.
 #
 # This is the only place that knows what a command means. n8n forwards the
-# update untouched and sends whatever text comes out, so all behaviour stays in
+# update untouched and sends whatever comes out, so all behaviour stays in
 # version control and under test.
 class TelegramUpdateProcessor
-  Reply = Struct.new(:chat_id, :text, :parse_mode, keyword_init: true) do
+  Reply = Struct.new(:chat_id, :text, :callback_query_id, :callback_text, keyword_init: true) do
     def to_h
-      { chat_id: chat_id, text: text, parse_mode: parse_mode || "Markdown" }
+      payload = { chat_id: chat_id, text: text, parse_mode: "MarkdownV2" }
+      payload[:callback_query_id] = callback_query_id if callback_query_id.present?
+      payload[:callback_text] = callback_text if callback_text.present?
+      payload
     end
   end
 
@@ -19,21 +22,23 @@ class TelegramUpdateProcessor
   end
 
   def call
+    callback = @update["callback_query"]
+    return process_callback(callback) if callback.present?
+
     message = @update["message"] || @update["edited_message"]
     return nil if message.blank?
 
     chat_id = message.dig("chat", "id")
     return nil if chat_id.blank?
 
-    @bot_user = upsert_bot_user(message)
-    text = message["text"].to_s
+    @bot_user = upsert_bot_user(message["from"], chat_id)
 
-    reply(chat_id, route(text))
+    reply(chat_id, route(message["text"].to_s))
   rescue WeatherService::NotFound => e
-    reply(chat_id, "🔍 #{e.message}. Revisa la escritura e intenta de nuevo.")
+    reply(chat_id, BotMessages.city_not_found(e.message))
   rescue WeatherService::Error => e
     Rails.logger.warn("[weather] #{e.message}")
-    reply(chat_id, "⚠️ El servicio de clima no respondió. Intenta en un minuto.")
+    reply(chat_id, BotMessages::WEATHER_UNAVAILABLE)
   end
 
   private
@@ -53,11 +58,59 @@ class TelegramUpdateProcessor
     when "recordar" then handle_create_reminder(command.args)
     when "recordatorios" then BotMessages.reminder_list(@bot_user.reminders.order(:id))
     when "borrar" then handle_delete_reminder(command.args)
+    when "pausar" then handle_pause(command.args)
+    when "reanudar" then handle_resume(command.args)
     when "climadiario" then handle_daily_weather(command.args)
     when "zona" then handle_timezone(command.args)
     when "cancelar" then handle_cancel
     else BotMessages::UNKNOWN_COMMAND
     end
+  end
+
+  # --- callbacks ----------------------------------------------------------
+
+  # Inline buttons arrive as callback queries rather than messages. The reply
+  # carries the query id so n8n can dismiss the spinner on the button.
+  def process_callback(callback)
+    chat_id = callback.dig("message", "chat", "id")
+    return nil if chat_id.blank?
+
+    @bot_user = upsert_bot_user(callback["from"], chat_id)
+    action, first, second = callback["data"].to_s.split(":")
+
+    text =
+      case action
+      when "done" then handle_done(first)
+      when "snooze" then handle_snooze(first, second)
+      when "pause" then handle_pause(first)
+      when "resume" then handle_resume(first)
+      else BotMessages.stale_callback
+      end
+
+    Reply.new(
+      chat_id: chat_id,
+      text: text,
+      callback_query_id: callback["id"],
+      callback_text: "Listo"
+    )
+  end
+
+  def handle_done(delivery_id)
+    delivery = @bot_user.deliveries.find_by(id: delivery_id)
+    return BotMessages.stale_callback if delivery.nil?
+
+    delivery.acknowledge!
+    BotMessages.acknowledged(delivery.reminder.current_streak)
+  end
+
+  def handle_snooze(delivery_id, minutes)
+    delivery = @bot_user.deliveries.find_by(id: delivery_id)
+    return BotMessages.stale_callback if delivery.nil?
+
+    minutes = minutes.presence || Delivery::DEFAULT_SNOOZE_MINUTES
+    delivery.acknowledge!
+
+    BotMessages.snoozed(minutes, delivery.snooze!(minutes))
   end
 
   # --- commands -----------------------------------------------------------
@@ -66,7 +119,7 @@ class TelegramUpdateProcessor
     return BotMessages.welcome(@bot_user.display_name) + "\n\n" + BotMessages::HELP if @bot_user.located?
 
     ConversationState.start!(@bot_user, "awaiting_city")
-    "#{BotMessages.welcome(@bot_user.display_name)}\n\n#{BotMessages::ASK_CITY}"
+    BotMessages.welcome(@bot_user.display_name) + "\n\n" + BotMessages::ASK_CITY
   end
 
   def handle_city(args)
@@ -103,8 +156,7 @@ class TelegramUpdateProcessor
 
   def handle_create_reminder(args)
     parsed = ScheduleArgumentParser.call(args)
-    return usage_for_recordar unless parsed.valid?
-    return usage_for_recordar if parsed.rest.blank?
+    return BotMessages::RECORDAR_USAGE if !parsed.valid? || parsed.rest.blank?
 
     reminder = @bot_user.reminders.new(
       kind: "text",
@@ -114,7 +166,7 @@ class TelegramUpdateProcessor
       timezone: @bot_user.timezone
     )
 
-    return validation_error(reminder) unless reminder.save
+    return BotMessages.validation_error(reminder) unless reminder.save
 
     BotMessages.reminder_created(reminder)
   end
@@ -123,7 +175,7 @@ class TelegramUpdateProcessor
     return BotMessages::NO_CITY unless @bot_user.located?
 
     parsed = ScheduleArgumentParser.call(args)
-    return "Indica la hora así: `/climadiario 06:30` (opcionalmente los días: `/climadiario 06:30 L-V`)." unless parsed.valid?
+    return BotMessages::CLIMADIARIO_USAGE unless parsed.valid?
 
     reminder = @bot_user.reminders.new(
       kind: "weather",
@@ -133,32 +185,51 @@ class TelegramUpdateProcessor
       timezone: @bot_user.timezone
     )
 
-    return validation_error(reminder) unless reminder.save
+    return BotMessages.validation_error(reminder) unless reminder.save
 
-    "🌤️ Te enviaré el clima de *#{@bot_user.city}* #{reminder.human_days} a las #{reminder.time_of_day}.\n\n#{BotMessages.reminder_created(reminder)}"
+    BotMessages.daily_weather_created(@bot_user.city, reminder)
   end
 
   def handle_delete_reminder(args)
-    id = args.to_s[/\d+/]
-    return "Dime cuál borrar: `/borrar 3`. Usa /recordatorios para ver los IDs." if id.blank?
+    reminder = find_own_reminder(args)
+    return BotMessages.delete_usage if reminder == :missing_id
+    return BotMessages.not_found(args.to_s[/\d+/]) if reminder.nil?
 
-    reminder = @bot_user.reminders.find_by(id: id)
-    return "No encontré el recordatorio *##{id}* entre los tuyos." if reminder.nil?
-
+    id = reminder.id
     reminder.destroy
-    "🗑️ Recordatorio *##{id}* eliminado."
+    BotMessages.deleted(id)
+  end
+
+  def handle_pause(args)
+    reminder = find_own_reminder(args)
+    return BotMessages.pause_usage("pausar") if reminder == :missing_id
+    return BotMessages.not_found(args.to_s[/\d+/]) if reminder.nil?
+    return BotMessages.already_paused(reminder) unless reminder.active?
+
+    reminder.update!(active: false)
+    BotMessages.paused(reminder)
+  end
+
+  def handle_resume(args)
+    reminder = find_own_reminder(args)
+    return BotMessages.pause_usage("reanudar") if reminder == :missing_id
+    return BotMessages.not_found(args.to_s[/\d+/]) if reminder.nil?
+    return BotMessages.already_active(reminder) if reminder.active?
+
+    reminder.update!(active: true)
+    BotMessages.resumed(reminder)
   end
 
   def handle_timezone(args)
-    return "Tu zona horaria actual es `#{@bot_user.timezone}`.\nCámbiala así: `/zona America/Guayaquil`." if args.blank?
+    return BotMessages.timezone_current(@bot_user.timezone) if args.blank?
 
     zone = args.strip
-    return "`#{zone}` no es una zona horaria válida. Usa el formato IANA, por ejemplo `America/Guayaquil`." if ActiveSupport::TimeZone[zone].nil?
+    return BotMessages.timezone_invalid(zone) if ActiveSupport::TimeZone[zone].nil?
 
     @bot_user.update!(timezone: zone)
     resync_reminders!
 
-    "🕐 Zona horaria actualizada a `#{zone}`. Ajusté tus recordatorios."
+    BotMessages.timezone_updated(zone)
   end
 
   def handle_cancel
@@ -199,6 +270,15 @@ class TelegramUpdateProcessor
 
   # --- helpers ------------------------------------------------------------
 
+  # Returns the reminder, nil when the id belongs to somebody else, or
+  # :missing_id when the command carried no number at all.
+  def find_own_reminder(args)
+    id = args.to_s[/\d+/]
+    return :missing_id if id.blank?
+
+    @bot_user.reminders.find_by(id: id)
+  end
+
   def save_city(name)
     place = @weather.geocode(name)
     label = [place.name, place.country].compact.join(", ")
@@ -223,11 +303,11 @@ class TelegramUpdateProcessor
     end
   end
 
-  def upsert_bot_user(message)
-    from = message["from"] || {}
-    user = BotUser.find_or_initialize_by(telegram_id: from["id"] || message.dig("chat", "id"))
+  def upsert_bot_user(from, chat_id)
+    from = (from || {}).to_h
+    user = BotUser.find_or_initialize_by(telegram_id: from["id"] || chat_id)
 
-    user.chat_id = message.dig("chat", "id")
+    user.chat_id = chat_id
     user.username = from["username"]
     user.first_name = from["first_name"]
     user.last_seen_at = Time.current
@@ -235,15 +315,7 @@ class TelegramUpdateProcessor
     user
   end
 
-  def usage_for_recordar
-    "Formato: `/recordar HH:MM <días> <mensaje>`\n\nEjemplos:\n`/recordar 07:00 L-V Tomar agua`\n`/recordar 21:30 diario Estirar espalda`\n`/recordar 09:00 S Llamar a mamá`"
-  end
-
-  def validation_error(record)
-    "⚠️ #{record.errors.full_messages.to_sentence}"
-  end
-
   def reply(chat_id, text)
-    Reply.new(chat_id: chat_id, text: text, parse_mode: "Markdown")
+    Reply.new(chat_id: chat_id, text: text)
   end
 end

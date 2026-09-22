@@ -12,7 +12,8 @@ Telegram ──webhook──► n8n ──HTTP──► Rails API ──► Post
 ```
 
 > **¿Recién llegas?** La lista de pasos pendientes hasta tenerlo en producción
-> está en [docs/PROXIMOS-PASOS.md](docs/PROXIMOS-PASOS.md).
+> está en [docs/PROXIMOS-PASOS.md](docs/PROXIMOS-PASOS.md), y las funcionalidades
+> pendientes del bot en [docs/ROADMAP-FUNCIONALIDADES.md](docs/ROADMAP-FUNCIONALIDADES.md).
 
 ## Qué hace
 

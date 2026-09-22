@@ -1,4 +1,4 @@
-# Renders Open-Meteo payloads as the Telegram messages the bot actually sends.
+# Renders Open-Meteo payloads as the MarkdownV2 messages the bot sends.
 # Kept apart from WeatherService so formatting can be tested without HTTP.
 class WeatherReport
   DAY_NAMES = %w[domingo lunes martes miércoles jueves viernes sábado].freeze
@@ -9,19 +9,23 @@ class WeatherReport
     code = current["weather_code"]
 
     lines = [
-      "#{WeatherCodes.emoji(code)} *#{city}*",
-      "#{WeatherCodes.describe(code)}",
-      "🌡️ #{round(current['temperature_2m'])}°C (sensación #{round(current['apparent_temperature'])}°C)",
-      "💧 Humedad #{round(current['relative_humidity_2m'])}%",
-      "💨 Viento #{round(current['wind_speed_10m'])} km/h"
+      Md.render("%{emoji} *%{city}*", emoji: WeatherCodes.emoji(code), city: city),
+      Md.render("%{description}", description: WeatherCodes.describe(code)),
+      Md.render("🌡️ %{temp}°C (sensación %{feels}°C)",
+                temp: round(current["temperature_2m"]), feels: round(current["apparent_temperature"])),
+      Md.render("💧 Humedad %{humidity}%", humidity: round(current["relative_humidity_2m"])),
+      Md.render("💨 Viento %{wind} km/h", wind: round(current["wind_speed_10m"]))
     ]
 
     if daily["temperature_2m_max"].present?
-      lines << "📈 Máx #{round(daily['temperature_2m_max'].first)}°C · 📉 Mín #{round(daily['temperature_2m_min'].first)}°C"
+      lines << Md.render("📈 Máx %{max}°C · 📉 Mín %{min}°C",
+                         max: round(daily["temperature_2m_max"].first),
+                         min: round(daily["temperature_2m_min"]&.first))
     end
 
     if daily["precipitation_probability_max"].present?
-      lines << "☔ Probabilidad de lluvia #{round(daily['precipitation_probability_max'].first)}%"
+      lines << Md.render("☔ Probabilidad de lluvia %{rain}%",
+                         rain: round(daily["precipitation_probability_max"].first))
     end
 
     lines.join("\n")
@@ -31,16 +35,19 @@ class WeatherReport
     daily = payload.fetch("daily", {})
     dates = daily.fetch("time", [])
 
-    lines = ["📅 *Pronóstico para #{city}*"]
+    lines = [Md.render("📅 *Pronóstico para %{city}*", city: city)]
 
     dates.each_with_index do |date, index|
       day = Date.parse(date)
-      lines << [
-        "*#{DAY_NAMES[day.wday].capitalize} #{day.day}/#{day.month}*",
-        "#{WeatherCodes.label(daily.dig('weather_code', index))}",
-        "#{round(daily.dig('temperature_2m_min', index))}° a #{round(daily.dig('temperature_2m_max', index))}°",
-        "☔ #{round(daily.dig('precipitation_probability_max', index))}%"
-      ].join(" · ")
+
+      lines << Md.render(
+        "*%{day}* · %{condition} · %{min}° a %{max}° · ☔ %{rain}%",
+        day: "#{DAY_NAMES[day.wday].capitalize} #{day.day}/#{day.month}",
+        condition: WeatherCodes.label(daily.dig("weather_code", index)),
+        min: round(daily.dig("temperature_2m_min", index)),
+        max: round(daily.dig("temperature_2m_max", index)),
+        rain: round(daily.dig("precipitation_probability_max", index))
+      )
     end
 
     lines.join("\n")
