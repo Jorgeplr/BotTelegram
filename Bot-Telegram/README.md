@@ -11,6 +11,9 @@ Telegram ──webhook──► n8n ──HTTP──► Rails API ──► Post
                        └── cron 1 min ── GET /api/v1/dispatch/due
 ```
 
+> **¿Recién llegas?** La lista de pasos pendientes hasta tenerlo en producción
+> está en [docs/PROXIMOS-PASOS.md](docs/PROXIMOS-PASOS.md).
+
 ## Qué hace
 
 | Comando | Qué hace |
