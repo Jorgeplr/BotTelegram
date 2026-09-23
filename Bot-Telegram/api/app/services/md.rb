@@ -3,53 +3,41 @@ require "strscan"
 # Builds MarkdownV2 text for Telegram.
 #
 # MarkdownV2 reserves eighteen characters, and Telegram rejects the whole
-# message with a 400 if any of them appears unescaped. Since reminder text is
-# written by users, a single "_" or "." in it used to be enough to lose the
-# message.
+# message with a 400 if any of them appears unescaped outside markup. Inside a
+# `code` entity, only backtick and backslash need — and may usefully — be
+# escaped; escaping anything else there just prints a stray backslash, since
+# Telegram does not interpret escapes inside code. So escaping is
+# context-aware: what a *bold* span or plain text requires is stricter than
+# what a `code` span requires.
 #
 # Templates are written in plain Spanish with two bits of markup: *bold* and
-# `code`. Everything else is escaped automatically. Values interpolated through
-# %{placeholders} are always escaped, so user content can never open or close
-# an entity.
+# `code`. Everything else, and every %{placeholder} value, is escaped for
+# whichever context it appears in, so user content can never open, close, or
+# break out of an entity.
 module Md
-  SPECIAL = /[_*\[\]()~`>#+\-=|{}.!\]/
-  INSIDE_CODE = /[`\]/
+  SPECIAL = /[_*\[\]()~`>#+\-=|{}.!\\]/
+  CODE_SPECIAL = /[`\\]/
   PLACEHOLDER = /%\{(\w+)\}/
 
-  # A marker no user can type, used to protect placeholders while the
-  # surrounding template is escaped.
-  SENTINEL = "\u0000".freeze
-
   def self.escape(text)
-    text.to_s.gsub(SPECIAL) { |char| "\#{char}" }
+    text.to_s.gsub(SPECIAL) { |char| "\\#{char}" }
+  end
+
+  def self.escape_code(text)
+    text.to_s.gsub(CODE_SPECIAL) { |char| "\\#{char}" }
   end
 
   def self.render(template, values = {})
-    keys = []
-    protected_template = template.to_s.gsub(PLACEHOLDER) do
-      keys << Regexp.last_match(1).to_sym
-      "#{SENTINEL}#{keys.length - 1}#{SENTINEL}"
-    end
-
-    rendered = markup(protected_template)
-
-    rendered.gsub(/#{SENTINEL}(\d+)#{SENTINEL}/) do
-      key = keys[Regexp.last_match(1).to_i]
-      escape(values.fetch(key))
-    end
-  end
-
-  # Escapes everything except balanced *bold* and `code` spans, which are kept
-  # as markup with their contents escaped.
-  def self.markup(text)
-    scanner = StringScanner.new(text.to_s)
+    scanner = StringScanner.new(template.to_s)
     out = +""
 
     until scanner.eos?
       if (code = scanner.scan(/`[^`\n]*`/))
-        out << "`" << code[1..-2].gsub(INSIDE_CODE) { |char| "\#{char}" } << "`"
+        out << "`" << interpolate(code[1..-2], values, :escape_code) << "`"
       elsif (bold = scanner.scan(/\*[^*\n]+\*/))
-        out << "*" << escape(bold[1..-2]) << "*"
+        out << "*" << interpolate(bold[1..-2], values, :escape) << "*"
+      elsif scanner.scan(PLACEHOLDER)
+        out << escape(values.fetch(scanner[1].to_sym))
       else
         out << escape(scanner.getch)
       end
@@ -57,4 +45,24 @@ module Md
 
     out
   end
+
+  # Walks a span's raw content (the inside of a `code` or *bold* pair, or the
+  # top level) substituting placeholders and escaping literal text with the
+  # escaper appropriate to that context.
+  def self.interpolate(text, values, escaper)
+    scanner = StringScanner.new(text)
+    out = +""
+
+    until scanner.eos?
+      out <<
+        if scanner.scan(PLACEHOLDER)
+          public_send(escaper, values.fetch(scanner[1].to_sym))
+        else
+          public_send(escaper, scanner.getch)
+        end
+    end
+
+    out
+  end
+  private_class_method :interpolate
 end

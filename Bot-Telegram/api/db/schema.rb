@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_09_22_100400) do
+ActiveRecord::Schema[8.0].define(version: 2026_09_22_100500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -60,6 +60,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_09_22_100400) do
     t.integer "attempts", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "acknowledged_at"
     t.index ["bot_user_id"], name: "index_deliveries_on_bot_user_id"
     t.index ["reminder_id", "scheduled_for"], name: "index_deliveries_on_reminder_id_and_scheduled_for", unique: true
     t.index ["reminder_id"], name: "index_deliveries_on_reminder_id"
