@@ -1,9 +1,0 @@
-.git
-.gitignore
-.env
-.env.*
-!.env.example
-log/*
-tmp/*
-test/
-node_modules

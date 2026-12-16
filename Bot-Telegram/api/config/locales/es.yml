@@ -1,8 +1,0 @@
-es:
-  activerecord:
-    errors:
-      messages:
-        record_invalid: "La validación falló: %{errors}"
-        taken: "ya está en uso"
-        blank: "no puede estar vacío"
-        invalid: "no es válido"

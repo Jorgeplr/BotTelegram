@@ -1,8 +1,0 @@
-#!/bin/bash -e
-
-if [ "${1}" == "./bin/rails" ] || [ "${1}" == "bundle" ]; then
-  ./bin/rails db:prepare
-  ./bin/rails db:seed
-fi
-
-exec "${@}"
